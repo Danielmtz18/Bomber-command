@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Bomber Command</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+/*
+VOICE: sombrío, cinematográfico, silencioso; arcade de guerra en escala de grises.
+IDEA: un fotograma de noticiario antiguo con la instrumentación del avión encima.
+PICTURE: el propio juego a pantalla completa; menús como hojas translúcidas de niebla.
+COLOUR and TYPE: grises y negro; color solo para vida, alertas y suministros. Monoespaciada pequeña.
+LAYOUT: lienzo a sangre; HUD en los bordes; paneles centrados y estrechos.
+*/
+:root{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;height:100dvh;overflow:hidden;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none;background:#dcdcdc;touch-action:none;-webkit-user-select:none;user-select:none}
+body{font:13px/1.5 "Lucida Console",ui-monospace,Menlo,Consolas,monospace;color:#111}
+#game{display:block;position:fixed;inset:0;width:100%;height:100%;cursor:default;touch-action:none;-webkit-user-select:none}
+#game.aim{cursor:crosshair}
+.screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(236,236,236,.55);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);padding:16px;z-index:5}
+.screen.dark{background:rgba(10,10,10,.55)}
+.hidden{display:none}
+.panel{width:min(380px,100%);max-height:100%;overflow:auto;background:rgba(245,245,245,.92);border:1px solid #222;padding:22px 22px 18px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+h1{margin:4px 0 2px;font-size:30px;line-height:1.05;letter-spacing:.08em;font-weight:700}
+h2{margin:0 0 12px;font-size:20px;letter-spacing:.08em}
+.sub{font-size:11px;color:#555}
+.tag{font-size:12px;color:#333;margin:10px 0 18px}
+button{display:block;width:100%;min-height:44px;margin:8px 0;font:inherit;font-size:14px;letter-spacing:.12em;background:#141414;color:#f2f2f2;border:1px solid #141414;cursor:pointer}
+button.ghost{background:transparent;color:#141414}
+button:hover,button:focus-visible{outline:2px solid #888;outline-offset:2px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #ccc;padding:8px 0;text-align:left}
+.row .vol{flex:1;max-width:170px;accent-color:#222;height:28px;margin:0}
+.row .volv{min-width:38px;text-align:right;font-size:12px}
+.row button{width:auto;min-width:92px;margin:0;min-height:36px;font-size:12px}
+.stats{margin:8px 0 14px;text-align:left}
+.stats div{display:flex;justify-content:space-between;border-bottom:1px dashed #bbb;padding:5px 0}
+.stats b{font-size:15px}
+.big{font-size:34px;font-weight:700;margin:4px 0}
+.keys{text-align:left;font-size:12px}
+.keys div{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid #ddd}
+.keys kbd{font:inherit;background:#141414;color:#eee;padding:0 5px;white-space:nowrap}
+.best{font-size:11px;color:#555;margin-top:10px}
+.red{color:#c0302a}
+.credit{margin-top:14px;padding-top:10px;border-top:1px solid #ccc;font-size:11px;letter-spacing:.08em;color:#444}
+#buildbar{position:fixed;left:0;right:0;bottom:0;z-index:4;background:rgba(14,14,14,.86);color:#e8e8e8;padding:8px 10px 10px;border-top:1px solid #555}
+#buildbar.hidden{display:none}
+.bb-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;font-size:11px;color:#bbb;margin-bottom:8px}
+.bb-head span:first-child{flex:1 1 300px}
+.bb-head b{color:#eee}
+.bb-pts{font-size:13px;color:#4fc75f}.bb-pts b{color:#4fc75f;font-size:16px}
+.bb-head button{width:auto;margin:0;min-height:38px;padding:0 16px;background:#e8e8e8;color:#111;font-size:12px}
+#bb-items{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+.bb-item{flex:0 0 132px;width:132px;margin:0;min-height:0;padding:6px;display:flex;flex-direction:column;align-items:center;gap:2px;background:rgba(255,255,255,.06);color:#eee;border:1px solid #666;font-size:10px;letter-spacing:.04em;text-align:center}
+.bb-item canvas{width:120px;height:54px}
+.bb-item b{font-size:10px}
+.bb-item span{font-size:11px;color:#e0b240}
+.bb-item span.poor{color:#d8443a}
+.bb-item small{font-size:9px;color:#aaa;letter-spacing:0;line-height:1.25}
+.bb-item.sel{border:2px solid #4fc75f;background:rgba(79,199,95,.15)}
+.bb-item.locked{opacity:.38;cursor:not-allowed}
+.bb-item em.add{display:block;width:100%;margin-top:4px;padding:5px 0;font-style:normal;font-weight:700;font-size:10px;letter-spacing:.08em;background:#4fc75f;color:#0d2a12;border-radius:3px}
+.bb-item em.add.off{background:#555;color:#bbb}
+.bb-item.sel em.add{background:#e0b240;color:#2a1d00;animation:bbp 1s infinite}
+@keyframes bbp{50%{opacity:.6}}
+@media(prefers-reduced-motion:reduce){.bb-item.sel em.add{animation:none}}
+@media(max-width:600px),(max-height:520px){#buildbar{padding:5px 8px 6px}.bb-head{margin-bottom:5px}.bb-head span:first-child{display:none}.bb-head button{min-height:32px}.bb-item{flex-basis:96px;width:96px;padding:4px}.bb-item canvas{width:84px;height:38px}.bb-item small{display:none}}
+.panel.wide{width:min(980px,100%)}
+#planes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0 6px}
+.tabs{display:flex;gap:6px;justify-content:center;margin-top:4px}
+.tabs button{width:auto;flex:1 1 0;max-width:220px;margin:0;min-height:38px;background:transparent;color:#141414;font-size:12px}
+.tabs button.on{background:#141414;color:#f2f2f2}
+button.plane{display:flex;flex-direction:column;align-items:stretch;gap:3px;margin:0;padding:8px 10px 10px;background:rgba(255,255,255,.55);color:#111;border:1px solid #888;text-align:left;letter-spacing:.04em;font-size:12px;min-height:0}
+button.plane.sel{border:2px solid #111;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.08)}
+button.plane canvas{display:block;width:100%;height:auto;pointer-events:none;background:linear-gradient(#f2f2f2,#d9d9d9)}
+button.plane b{font-size:13px;letter-spacing:.08em;margin-top:4px}
+.model{font-size:11px;color:#666}
+.desc{font-size:11px;color:#333;letter-spacing:0;line-height:1.35;min-height:3em}
+.stat{display:flex;align-items:center;gap:6px;font-size:10px;color:#444}
+.stat span{width:5.6em;flex:none}
+.stat i{flex:1;height:6px;background:#ddd;border:1px solid #999}
+.stat em{display:block;height:100%;background:#222}
+@media(max-width:860px){#planes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){#planes{grid-template-columns:1fr}button.plane canvas{max-height:90px;object-fit:contain}}
+</style>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#101010">
+<meta name="description" content="Bomber Command: arcade de acción 2D. Defiende tu base con aviones, tanques y torretas.">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="buildbar" class="hidden">
+  <div class="bb-head">
+    <span><b>FASE DE PREPARACIÓN</b> · <span id="bb-tip"></span> · A/D o arrastrar: mover cámara</span>
+    <span class="bb-pts">PUNTOS <b id="bb-pts">0</b></span>
+    <button data-act="ready">SIGUIENTE OLEADA ▶</button>
+  </div>
+  <div id="bb-items"></div>
+</div>
+
+<div id="scr-menu" class="screen">
+  <div class="panel">
+    <div class="sub">MISIÓN INFINITA · DEFENSA DE BASE</div>
+    <h1>BOMBER<br>COMMAND</h1>
+    <p class="tag">Pilota el bombardero, destruye las oleadas y recoge los suministros antes de que caiga la base.</p>
+    <button data-act="play">JUGAR</button>
+    <button class="ghost" data-act="options">OPCIONES</button>
+    <button class="ghost" data-act="help">CONTROLES</button>
+    <button class="ghost" data-act="fullscreen">PANTALLA COMPLETA</button>
+    <div class="best">MEJOR PUNTUACIÓN: <span id="best-menu">0</span></div>
+    <div class="credit">Silent Fade Std.</div>
+  </div>
+</div>
+
+<div id="scr-hangar" class="screen hidden">
+  <div class="panel wide">
+    <h2>HANGAR</h2>
+    <div class="tabs"><button data-mode="plane">MODO AVIÓN</button><button data-mode="tank">MODO TANQUE</button><button data-mode="turret">MODO TORRETA</button></div>
+    <div id="planes"></div>
+    <button data-act="fly">DESPEGAR</button>
+    <button class="ghost" data-act="back">VOLVER</button>
+  </div>
+</div>
+
+<div id="scr-options" class="screen hidden">
+  <div class="panel">
+    <h2>OPCIONES</h2>
+    <div class="row"><span>Sonido</span><button data-opt="sound"></button></div>
+    <div class="row"><span>Volumen efectos</span><input type="range" class="vol" data-vol="volSfx" min="0" max="100" step="5"><b class="volv" data-volv="volSfx"></b></div>
+    <div class="row"><span>Música del menú</span><button data-opt="music"></button></div>
+    <div class="row"><span>Volumen música</span><input type="range" class="vol" data-vol="volMusic" min="0" max="100" step="5"><b class="volv" data-volv="volMusic"></b></div>
+    <div class="row"><span>Sacudida de cámara</span><button data-opt="shake"></button></div>
+    <div class="row"><span>Controles táctiles</span><button data-opt="touch"></button></div>
+    <button data-act="back">VOLVER</button>
+  </div>
+</div>
+
+<div id="scr-help" class="screen hidden">
+  <div class="panel">
+    <h2>CONTROLES</h2>
+    <div class="keys">
+      <div><span>Avión: dirección del vuelo (360°)</span><kbd>W A S D · flechas</kbd></div>
+      <div><span>Disparar</span><kbd>ESPACIO · clic</kbd></div>
+      <div><span>Cambiar arma</span><kbd>Q E · 1-4</kbd></div>
+      <div><span>Apuntar ametralladora y misiles</span><kbd>RATÓN</kbd></div>
+      <div><span>Pausa</span><kbd>P · ESC</kbd></div>
+      <div><span>Torreta: alejar / acercar la vista</span><kbd>Z X · − + · botones</kbd></div>
+      <div><span>Táctil</span><kbd>joystick a la derecha · botón FIRE a la izquierda · tocar un arma la elige</kbd></div>
+      <div><span>Tanque: avanzar / retroceder</span><kbd>A D</kbd></div>
+      <div><span>Tanque: subir / bajar el cañón</span><kbd>W S · RATÓN</kbd></div>
+      <div><span>Torreta: girar / elevar</span><kbd>A D · W S · RATÓN</kbd></div>
+    </div>
+    <p class="tag">El avión nunca se detiene. Vuela bajo sobre la pista de la base para reparar el avión. La ametralladora recarga sola. Las cajas suben con un globo y se recogen pasando cerca de ellas.</p>
+    <button data-act="back">VOLVER</button>
+  </div>
+</div>
+
+<div id="scr-pause" class="screen hidden">
+  <div class="panel">
+    <h2>PAUSA</h2>
+    <button data-act="resume">REANUDAR</button>
+    <button class="ghost" data-act="restart">REINICIAR</button>
+    <button class="ghost" data-act="options">OPCIONES</button>
+    <button class="ghost" data-act="fullscreen">PANTALLA COMPLETA</button>
+    <button class="ghost" data-act="menu">MENÚ PRINCIPAL</button>
+  </div>
+</div>
+
+<div id="scr-over" class="screen dark hidden">
+  <div class="panel">
+    <h2 class="red">BASE DESTRUIDA</h2>
+    <div class="sub">PUNTUACIÓN FINAL</div>
+    <div class="big" id="go-score">0</div>
+    <div class="stats">
+      <div><span>Oleada alcanzada</span><b id="go-wave">1</b></div>
+      <div><span>Enemigos destruidos</span><b id="go-kills">0</b></div>
+      <div><span>Suministros recogidos</span><b id="go-picks">0</b></div>
+      <div><span>Mejor puntuación</span><b id="go-best">0</b></div>
+    </div>
+    <button data-act="replay">JUGAR DE NUEVO</button>
+    <button class="ghost" data-act="hangar">CAMBIAR DE AVIÓN</button>
+    <button class="ghost" data-act="menu">MENÚ PRINCIPAL</button>
+  </div>
+</div>
+
+<script>
+// instalación como app (PWA): solo funciona desde una dirección https, no al abrir el archivo
+if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
+<script src="js/core.js?v=25"></script>
+<script src="js/input.js?v=25"></script>
+<script src="js/audio.js?v=25"></script>
+<script src="js/effects.js?v=25"></script>
+<script src="js/world.js?v=25"></script>
+<script src="js/shapes.js?v=25"></script>
+<script src="js/player.js?v=25"></script>
+<script src="js/tank.js?v=25"></script>
+<script src="js/weapons.js?v=25"></script>
+<script src="js/enemies.js?v=25"></script>
+<script src="js/pickups.js?v=25"></script>
+<script src="js/defenses.js?v=25"></script>
+<script src="js/hud.js?v=25"></script>
+<script src="js/game.js?v=25"></script>
+</body>
+</html>
