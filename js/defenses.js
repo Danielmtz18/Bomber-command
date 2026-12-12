@@ -177,6 +177,13 @@ BC.Defenses = {
 
 // ===== BUILD: fase de preparación entre oleadas =====
 BC.Build = {
+  HARBOR_TXT: { repair: { name: 'REPARAR FLOTA', desc: '+30 % de vida a cada barco a flote.' }, armor: { name: 'BLINDAJE FLOTA', desc: '+20 % de resistencia máxima a cada barco.' } },
+  // defensas que se pueden comprar en el mapa actual (y su nombre según el modo)
+  available() {
+    const coast = BC.World.map === 'coast', harbor = BC.Game.harbor;
+    return BC.DEF_ORDER.filter(k => !(k === 'wall' && coast) && !(BC.DEF_TYPES[k].coast && (!coast || harbor)) && !(k === 'how' && harbor));
+  },
+  typeOf(k) { return BC.Game.harbor && this.HARBOR_TXT[k] ? Object.assign({}, BC.DEF_TYPES[k], this.HARBOR_TXT[k]) : BC.DEF_TYPES[k]; },
   sel: null, gx: 0, valid: false, cam: 0, drag: null, ZONE: [40, 1150],
   CELL: 56, SEA_CELL: 90,
   camX0() { return this.cam + 300; },
@@ -184,9 +191,11 @@ BC.Build = {
   seaZone() { return [BC.WATER_X + 60, BC.WATER_X + 1500]; },
   isSea(type) { return !!(type && BC.DEF_TYPES[type].sea); },
   // cuadrícula: casillas fijas donde se coloca cada defensa
+  // zonas de construcción en tierra. En el puerto: acantilado, playa y rompeolas.
+  landZones() { return BC.Game.harbor ? [[380, 584], [676, 894], this.ZONE] : [this.ZONE]; },
   cells(sea) {
-    const [a, b] = sea ? this.seaZone() : this.ZONE, w = sea ? this.SEA_CELL : this.CELL, n = Math.floor((b - a) / w), out = [];
-    for (let i = 0; i < n; i++) out.push(a + (i + 0.5) * w);
+    const w = sea ? this.SEA_CELL : this.CELL, out = [];
+    for (const [a, b] of (sea ? [this.seaZone()] : this.landZones())) { const n = Math.floor((b - a) / w); for (let i = 0; i < n; i++) out.push(a + (i + 0.5) * w); }
     return out;
   },
   snap(x) {
@@ -204,13 +213,14 @@ BC.Build = {
     const G = BC.Game;
     G.state = 'build'; this.sel = null; this.cam = 0; this.gx = 400;
     this.prevZoom = G.zoom; G.zoom = 1.3; // vista más cercana para colocar las defensas
-    BC.World.wrecks = BC.World.wrecks.filter(w => w.x > this.ZONE[1] + 40);
+    if (G.harbor) { G.applyZoom(); this.cam = this.clampCam(this.ZONE[0] - G.viewW * 0.45); this.gx = this.ZONE[0] + 60; }
+    BC.World.wrecks = BC.World.wrecks.filter(w => w.x < this.ZONE[0] - 40 || w.x > this.ZONE[1] + 40);
     BC.Input.mouse.down = false;
     document.getElementById('buildbar').classList.remove('hidden');
     this.renderBar();
-    const fresh = BC.DEF_ORDER.filter(k => BC.DEF_TYPES[k].unlock === G.wave);
+    const fresh = this.available().filter(k => BC.DEF_TYPES[k].unlock === G.wave);
     G.alert('PREPARE YOUR DEFENSES', '#2f6f3a');
-    if (fresh.length) G.toast('DESBLOQUEADO: ' + fresh.map(k => BC.DEF_TYPES[k].name).join(', '), '#e0b240');
+    if (fresh.length) G.toast('DESBLOQUEADO: ' + fresh.map(k => this.typeOf(k).name).join(', '), '#e0b240');
     BC.Audio.setEngine(0, false);
   },
   exit() {
@@ -225,10 +235,10 @@ BC.Build = {
     const G = BC.Game, box = document.getElementById('bb-items');
     document.getElementById('bb-pts').textContent = Math.floor(G.points);
     const tip = document.getElementById('bb-tip');
-    if (tip) tip.textContent = this.sel ? (this.isSea(this.sel) ? 'Toca una casilla del mar para colocar la MINA MARINA (ESC para cancelar)' : 'Toca una casilla libre de la cuadrícula para colocar: ' + BC.DEF_TYPES[this.sel].name + ' (ESC para cancelar)') : 'Pulsa «+ AGREGAR» en una defensa y luego toca una casilla libre de la cuadrícula';
+    if (tip) tip.textContent = this.sel ? (this.isSea(this.sel) ? 'Toca una casilla del mar para colocar la MINA MARINA (ESC para cancelar)' : 'Toca una casilla libre de la cuadrícula para colocar: ' + BC.DEF_TYPES[this.sel].name + ' (ESC para cancelar)') : 'Pulsa «+ AGREGAR» en una defensa y luego toca una casilla libre de la cuadrícula' + (BC.Game.harbor ? ' (en el rompeolas, la playa o el acantilado)' : '');
     const coast = BC.World.map === 'coast';
-    box.innerHTML = BC.DEF_ORDER.filter(k => !(k === 'wall' && coast) && !(BC.DEF_TYPES[k].coast && !coast)).map(k => {
-      const T = BC.DEF_TYPES[k], locked = G.wave < T.unlock, poor = G.points < T.cost;
+    box.innerHTML = this.available().map(k => {
+      const T = this.typeOf(k), locked = G.wave < T.unlock, poor = G.points < T.cost;
       return '<button class="bb-item' + (locked ? ' locked' : '') + (this.sel === k ? ' sel' : '') + '" data-def="' + k + '"' + (locked ? ' disabled' : '') + '>' +
         '<canvas width="120" height="54"></canvas><b>' + T.name + '</b>' +
         '<span class="' + (poor && !locked ? 'poor' : '') + '">' + (locked ? 'OLA ' + T.unlock : T.cost + ' PTS') + '</span>' +
@@ -251,14 +261,16 @@ BC.Build = {
     if (G.points < T.cost) { G.toast('PUNTOS INSUFICIENTES', '#d8443a', 'poor'); BC.Audio.play('empty'); return; }
     if (T.instant) {
       G.points -= T.cost;
-      if (k === 'repair') BC.Base.hp = Math.min(BC.Base.max, BC.Base.hp + 35);
+      if (G.harbor) { // en el puerto, las mejoras instantáneas son para la flota
+        for (const s of BC.Harbor.afloat()) { if (k === 'repair') s.hp = Math.min(s.max, s.hp + s.max * 0.3); else { s.max = Math.round(s.max * 1.2); s.hp += s.max * 0.17; } if (k === 'repair' && s.burns.length) s.burns.pop(); }
+      } else if (k === 'repair') BC.Base.hp = Math.min(BC.Base.max, BC.Base.hp + 35);
       else { BC.Base.max += 25; BC.Base.hp += 25; }
       G.toast(T.name + ' ✓', '#4fc75f'); BC.Audio.play('pickup');
       this.sel = null; this.renderBar(); return;
     }
     this.sel = this.sel === k ? null : k;
     // la cámara va a la zona donde se coloca: mar para las minas, base para lo demás
-    if (this.sel) { if (this.isSea(this.sel)) this.cam = this.clampCam(this.seaZone()[0] - 260); else if (this.cam > this.ZONE[1] - 200) this.cam = 0; }
+    if (this.sel) { if (this.isSea(this.sel)) this.cam = this.clampCam(this.seaZone()[0] - 260); else if (!BC.Game.harbor && this.cam > this.ZONE[1] - 200) this.cam = 0; }
     this.renderBar();
   },
   check(x) {
@@ -291,7 +303,7 @@ BC.Build = {
     if (this.drag && !this.drag.moved && this.sel) this.place(this.worldX(x));
     this.drag = null;
   },
-  clampCam(v) { const end = BC.World.map === 'coast' ? this.seaZone()[1] : this.ZONE[1]; return BC.clamp(v, 0, Math.max(0, end + 250 - BC.Game.viewW)); },
+  clampCam(v) { const end = BC.Game.harbor ? this.ZONE[1] + 300 : BC.World.map === 'coast' ? this.seaZone()[1] : this.ZONE[1]; return BC.clamp(v, 0, Math.max(0, end + 250 - BC.Game.viewW)); },
   update(dt) {
     const I = BC.Input, ax = I.axis().x;
     if (ax) this.cam = this.clampCam(this.cam + ax * 500 * dt);
@@ -317,7 +329,7 @@ BC.Build = {
       // límites de la zona
       const z = sea ? this.seaZone() : this.ZONE;
       c.setLineDash([6, 5]); c.lineWidth = 1.5; c.strokeStyle = sea ? 'rgba(120,190,255,0.6)' : 'rgba(255,255,255,0.4)';
-      for (const lx of (sea ? z : [z[1]])) { const ly = sea ? BC.SEA_Y : W.groundY(lx); c.beginPath(); c.moveTo(lx, ly - 150); c.lineTo(lx, ly); c.stroke(); }
+      for (const lx of (sea ? z : BC.Game.harbor ? this.landZones().flat() : [z[1]])) { const ly = sea ? BC.SEA_Y : W.groundY(lx); c.beginPath(); c.moveTo(lx, ly - 150); c.lineTo(lx, ly); c.stroke(); }
       if (sea) { c.setLineDash([]); c.fillStyle = 'rgba(200,230,255,0.85)'; c.font = '10px "Lucida Console", monospace'; c.textAlign = 'center'; c.fillText('ZONA DE MINAS', (z[0] + z[1]) / 2, BC.SEA_Y - 120); }
     }
     c.setLineDash([]);

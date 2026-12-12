@@ -43,6 +43,13 @@ button:hover,button:focus-visible{outline:2px solid #888;outline-offset:2px}
 .keys{text-align:left;font-size:12px}
 .keys div{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid #ddd}
 .keys kbd{font:inherit;background:#141414;color:#eee;padding:0 5px;white-space:nowrap}
+.keys.help h3{font-size:11px;letter-spacing:.12em;margin:12px 0 2px;color:#555}
+.modes{text-align:left;font-size:11.5px;line-height:1.45;margin:12px 0 4px;color:#222}
+.modes p{margin:0 0 6px}
+#scr-help .panel{max-height:94vh;overflow-y:auto;width:min(780px,100%)}
+.helpgrid{display:grid;grid-template-columns:1fr 1fr;gap:26px;align-items:start}
+.helpgrid .modes{margin-top:8px}
+@media (max-width:640px){.helpgrid{grid-template-columns:1fr;gap:6px}}
 .best{font-size:11px;color:#555;margin-top:10px}
 .red{color:#c0302a}
 .credit{margin-top:14px;padding-top:10px;border-top:1px solid #ccc;font-size:11px;letter-spacing:.08em;color:#444}
@@ -106,9 +113,9 @@ button.plane b{font-size:13px;letter-spacing:.08em;margin-top:4px}
 
 <div id="scr-menu" class="screen">
   <div class="panel">
-    <div class="sub">MISIÓN INFINITA · DEFENSA DE BASE</div>
+    <div class="sub">ACCIÓN ARCADE · SEGUNDA GUERRA MUNDIAL</div>
     <h1>BOMBER<br>COMMAND</h1>
-    <p class="tag">Pilota el bombardero, destruye las oleadas y recoge los suministros antes de que caiga la base.</p>
+    <p class="tag">Pilota bombarderos y cazas, comanda tanques y torretas. Escolta escuadrones, defiende la flota y resiste por aire, tierra y mar.</p>
     <button data-act="play">JUGAR</button>
     <button class="ghost" data-act="options">OPCIONES</button>
     <button class="ghost" data-act="help">CONTROLES</button>
@@ -121,7 +128,7 @@ button.plane b{font-size:13px;letter-spacing:.08em;margin-top:4px}
 <div id="scr-hangar" class="screen hidden">
   <div class="panel wide">
     <h2>HANGAR</h2>
-    <div class="tabs"><button data-mode="plane">MODO AVIÓN</button><button data-mode="tank">MODO TANQUE</button><button data-mode="turret">MODO TORRETA</button></div>
+    <div class="tabs"><button data-mode="plane">MODO AVIÓN</button><button data-mode="tank">MODO TANQUE</button><button data-mode="turret">MODO TORRETA</button><button data-mode="escort">MODO ESCOLTA</button></div>
     <div id="planes"></div>
     <button data-act="fly">DESPEGAR</button>
     <button class="ghost" data-act="back">VOLVER</button>
@@ -144,19 +151,34 @@ button.plane b{font-size:13px;letter-spacing:.08em;margin-top:4px}
 <div id="scr-help" class="screen hidden">
   <div class="panel">
     <h2>CONTROLES</h2>
-    <div class="keys">
-      <div><span>Avión: dirección del vuelo (360°)</span><kbd>W A S D · flechas</kbd></div>
+    <div class="helpgrid">
+    <div class="keys help">
+      <h3>GENERAL</h3>
       <div><span>Disparar</span><kbd>ESPACIO · clic</kbd></div>
       <div><span>Cambiar arma</span><kbd>Q E · 1-4</kbd></div>
-      <div><span>Apuntar ametralladora y misiles</span><kbd>RATÓN</kbd></div>
       <div><span>Pausa</span><kbd>P · ESC</kbd></div>
-      <div><span>Torreta: alejar / acercar la vista</span><kbd>Z X · − + · botones</kbd></div>
-      <div><span>Táctil</span><kbd>joystick a la derecha · botón FIRE a la izquierda · tocar un arma la elige</kbd></div>
-      <div><span>Tanque: avanzar / retroceder</span><kbd>A D</kbd></div>
-      <div><span>Tanque: subir / bajar el cañón</span><kbd>W S · RATÓN</kbd></div>
-      <div><span>Torreta: girar / elevar</span><kbd>A D · W S · RATÓN</kbd></div>
+      <h3>AVIÓN Y ESCOLTA</h3>
+      <div><span>Dirección del vuelo (360°)</span><kbd>W A S D · flechas</kbd></div>
+      <div><span>Apuntar misiles</span><kbd>RATÓN</kbd></div>
+      <h3>TANQUE</h3>
+      <div><span>Avanzar / retroceder</span><kbd>A D</kbd></div>
+      <div><span>Subir / bajar el cañón</span><kbd>W S · RATÓN</kbd></div>
+      <h3>TORRETA · COSTA · DÍA D · PUERTO</h3>
+      <div><span>Girar / elevar el cañón</span><kbd>A D · W S · RATÓN</kbd></div>
+      <div><span>Alejar / acercar la vista</span><kbd>Z X · − +</kbd></div>
+      <h3>TÁCTIL</h3>
+      <div><span>Joystick a la derecha · FIRE a la izquierda · toca un arma para elegirla</span></div>
     </div>
-    <p class="tag">El avión nunca se detiene. Vuela bajo sobre la pista de la base para reparar el avión. La ametralladora recarga sola. Las cajas suben con un globo y se recogen pasando cerca de ellas.</p>
+    <div class="modes">
+      <p><b>Avión:</b> nunca se detiene. Vuela bajo sobre la pista de tu base para repararte. La ametralladora recarga sola.</p>
+      <p><b>Escolta:</b> tú y dos cazas protegen a 10 bombarderos hasta la base enemiga. Si caen todos, pierdes. Cuidado con los ataques por sorpresa desde arriba; la flecha verde señala a los bombarderos.</p>
+      <p><b>Tanque:</b> cañón con tiro en parábola contra vehículos y fuego antiaéreo recto.</p>
+      <p><b>Torretas:</b> fijas; el tercer disparo es un proyectil crítico de gran daño. En Costa y Día D atacan barcos y aviones.</p>
+      <p><b>Puerto:</b> defiende la flota anclada desde el rompeolas. Los aviones muy dañados se lanzan como kamikazes: derríbalos antes del impacto.</p>
+      <p><b>Entre oleadas:</b> gasta tus puntos en defensas y colócalas en las casillas de la cuadrícula.</p>
+      <p><b>Suministros:</b> las cajas en globo o paracaídas dan munición y reparación; recógelas pasando cerca (en las torretas caen sobre ti).</p>
+    </div>
+    </div>
     <button data-act="back">VOLVER</button>
   </div>
 </div>
@@ -193,19 +215,21 @@ button.plane b{font-size:13px;letter-spacing:.08em;margin-top:4px}
 // instalación como app (PWA): solo funciona desde una dirección https, no al abrir el archivo
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 </script>
-<script src="js/core.js?v=25"></script>
-<script src="js/input.js?v=25"></script>
-<script src="js/audio.js?v=25"></script>
-<script src="js/effects.js?v=25"></script>
-<script src="js/world.js?v=25"></script>
-<script src="js/shapes.js?v=25"></script>
-<script src="js/player.js?v=25"></script>
-<script src="js/tank.js?v=25"></script>
-<script src="js/weapons.js?v=25"></script>
-<script src="js/enemies.js?v=25"></script>
-<script src="js/pickups.js?v=25"></script>
-<script src="js/defenses.js?v=25"></script>
-<script src="js/hud.js?v=25"></script>
-<script src="js/game.js?v=25"></script>
+<script src="js/core.js?v=40"></script>
+<script src="js/input.js?v=40"></script>
+<script src="js/audio.js?v=40"></script>
+<script src="js/effects.js?v=40"></script>
+<script src="js/world.js?v=40"></script>
+<script src="js/shapes.js?v=40"></script>
+<script src="js/player.js?v=40"></script>
+<script src="js/tank.js?v=40"></script>
+<script src="js/weapons.js?v=40"></script>
+<script src="js/enemies.js?v=40"></script>
+<script src="js/allies.js?v=40"></script>
+<script src="js/harbor.js?v=40"></script>
+<script src="js/pickups.js?v=40"></script>
+<script src="js/defenses.js?v=40"></script>
+<script src="js/hud.js?v=40"></script>
+<script src="js/game.js?v=40"></script>
 </body>
 </html>

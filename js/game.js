@@ -41,7 +41,7 @@ BC.Game = {
     this.applyZoom();
   },
   // zoom de cámara: <1 aleja la vista (se ve más mapa), 1 = vista normal
-  ZOOMS: [0.42, 0.5, 0.6, 0.72, 0.85, 1],
+  ZOOMS: [0.36, 0.42, 0.5, 0.6, 0.72, 0.85, 1],
   canZoom() { return this.vehicle().kind === 'turret'; },
   applyZoom() {
     const z = this.state === 'menu' || this.state === 'gameover' ? 1 : this.zoom;
@@ -93,7 +93,7 @@ BC.Game = {
     document.querySelectorAll('[data-volv]').forEach(b => { b.textContent = s[b.dataset.volv] + '%'; });
   },
   // ---------- hangar: elección de avión o tanque ----------
-  vehicles() { for (const p of BC.PLANES) p.kind = 'plane'; return BC.PLANES.concat(BC.TANKS); },
+  vehicles() { for (const p of BC.PLANES) p.kind = 'plane'; return BC.PLANES.concat(BC.TANKS, BC.ESCORTS); },
   vehicle() { const v = this.vehicles(); return v[this.planeIdx] || v[0]; },
   showHangar(mode) {
     const all = this.vehicles();
@@ -149,14 +149,19 @@ BC.Game = {
     Object.assign(this, { state: 'playing', score: 0, points: 0, wave: 0, queue: [], waveT: 0, breakT: 0, toasts: [], alertT: 0, dropT: 25, medT: 0, survAcc: 0, endT: 0 });
     this.stats = { kills: 0, picks: 0, deaths: 0 };
     const V = this.vehicle();
+    BC.World.setPier(V.harbor ? BC.Harbor.PIER : null);
     BC.World.setMap(V.map || 'land');
-    BC.Build.ZONE = V.map === 'coast' ? [40, BC.CLIFF_X - 20] : [40, 1150];
-    BC.World.reset(); BC.Base.reset(); BC.Player.reset(); BC.Enemies.reset(); BC.Weapons.reset(); BC.Pickups.reset(); BC.FX.reset(); BC.Defenses.reset(); BC.Build.cam = 0;
+    BC.Build.ZONE = V.harbor ? [BC.Harbor.PIER[0] + 6, BC.Harbor.PIER[1] - 6] : V.map === 'coast' ? [40, BC.CLIFF_X - 20] : [40, 1150];
+    this.escort = V.kind === 'escort'; this.harbor = !!V.harbor;
+    // escolta: mapa mucho más largo (la base enemiga queda el doble de lejos)
+    const WW = this.escort ? 9800 : 4600;
+    if (BC.WORLD_W !== WW) { BC.WORLD_W = WW; BC.ENEMY_X = WW - 360; BC.World.ground = null; BC.World.setMap(V.map || 'land'); }
+    BC.World.reset(); BC.Base.reset(); BC.Player.reset(); BC.Enemies.reset(); BC.Allies.reset(); BC.Crash.reset(); BC.Harbor.reset(); if (this.harbor) { BC.Harbor.setup(); BC.Barrage.setupHarbor(); } BC.Weapons.reset(); BC.Pickups.reset(); BC.FX.reset(); BC.Defenses.reset(); BC.Build.cam = 0;
     document.getElementById('buildbar').classList.add('hidden');
     this.camX = 0;
     // vista más lejana por defecto en tanque y torreta, para apuntar a enemigos lejanos
     const kind = this.vehicle().kind;
-    this.zoom = kind === 'turret' ? (BC.Input.touchUsed ? 0.6 : 0.5) : kind === 'tank' ? 0.85 : 1;
+    this.zoom = this.harbor ? (BC.Input.touchUsed ? 0.42 : 0.36) : kind === 'turret' ? (BC.Input.touchUsed ? 0.6 : 0.5) : kind === 'tank' ? 0.85 : 1;
     this.applyZoom();
     this.camY = BC.VIEW_H - this.viewH;
     // guía de controles táctiles en las dos primeras partidas
@@ -176,13 +181,15 @@ BC.Game = {
     this.toasts.unshift({ text, col: col || '#eee', t: 0, life: 2.6, key });
     if (this.toasts.length > 4) this.toasts.pop();
   },
-  remaining() { return this.queue.length + BC.Enemies.active(); },
+  remaining() { return this.escort ? BC.Allies.bombers().length : this.queue.length + BC.Enemies.active(); },
   mouseWorld() { const m = BC.Input.mouse; return { x: m.x * this.dpr / this.scale + this.camX, y: m.y * this.dpr / this.scale + this.camY }; },
   selectWeapon(i) { const P = BC.Player, ws = P.weapons(); if (i < ws.length && P.weapon !== i) { P.weapon = i; BC.Audio.play('switch'); this.toast(ws[i].name + ' SELECTED', '#eeeeee', 'sel'); } },
 
   // ---------- oleadas ----------
   nextWave() {
     this.wave++;
+    if (this.escort) return this.startMission();
+    if (this.harbor) return this.harborWave();
     const n = this.wave, q = [];
     const add = (type, t, opts) => q.push({ type, t, opts });
     const V = this.vehicle();
@@ -230,7 +237,92 @@ BC.Game = {
     this.alert('WAVE ' + n, '#222');
     if (bombers) setTimeout(() => this.state === 'playing' && this.wave === n && this.toast('INTEL: ' + bombers + ' BOMBER' + (bombers > 1 ? 'S' : '') + ' EXPECTED', '#e0b240'), 1500);
   },
+  // ---------- modo puerto ----------
+  harborWave() {
+    const n = this.wave, q = [], add = (type, t, opts) => q.push({ type, t, opts });
+    const C = v => Math.ceil(v * 1.75);
+    const fighters = C(2 + n), dive = C(2 + n * 0.9), torp = C(Math.max(1, n * 0.7));
+    const air = () => ({ x: BC.WORLD_W + BC.rand(60, 300), y: BC.rand(-260, 80), ang: Math.PI });
+    // primera oleada: ataque sorpresa casi simultáneo; después, en grupos
+    const span = n === 1 ? 14 : 34;
+    for (let i = 0; i < fighters; i++) add('fighter', 2 + (i / fighters) * span + (i % 2) * 0.4, air());
+    for (let i = 0; i < dive; i++) add('divebomber', 4 + (i / dive) * span + (i % 3) * 0.6);
+    for (let i = 0; i < torp; i++) add('torpbomber', 6 + (i / torp) * span + (i % 2) * 0.8);
+    q.sort((a, b) => a.t - b.t);
+    this.queue = q; this.waveT = 0;
+    this.alert(n === 1 ? 'AIR RAID! THIS IS NO DRILL' : 'WAVE ' + n + ' · AIR RAID', '#c0302a');
+    setTimeout(() => this.state === 'playing' && this.wave === n && this.toast('INTEL: ' + dive + ' DIVE BOMBERS · ' + torp + ' TORPEDO PLANES', '#e0b240'), 1600);
+  },
+  // ---------- modo escolta ----------
+  startMission() {
+    const n = this.wave, P = BC.Player;
+    BC.Enemies.reset(); BC.Weapons.reset(); BC.Pickups.reset(); BC.Crash.reset();
+    Object.assign(P, { x: 300, y: -200, ang: 0, vx: P.plane.speed, vy: 0, face: 1, roll: 1, trail: [], inv: 2 });
+    if (!P.alive) Object.assign(P, { alive: true, hp: P.maxHp });
+    P.hp = Math.min(P.maxHp, P.hp + P.maxHp * 0.5);
+    BC.Allies.setup(); BC.Allies.bombAlert = false;
+    // cañones antiaéreos a lo largo de la ruta (y alrededor del objetivo)
+    BC.Barrage.setup();
+    const nAA = Math.min(24, 11 + n * 2), used = [];
+    for (let i = 0; i < nAA; i++) {
+      let x = 0, k = 0;
+      do { x = i < (n < 3 ? 2 : 3) ? BC.rand(BC.ENEMY_X - 160, BC.ENEMY_X + 200) : BC.rand(1400, BC.ENEMY_X - 200); k++; } while (k < 40 && used.some(u => Math.abs(u - x) < 260));
+      used.push(x); BC.Enemies.spawn('aagun', { x });
+    }
+    // oleadas de cazas enemigos durante el vuelo
+    const nF = Math.ceil(28 + n * 6), q = [], D = (BC.Allies.BOMB_X0 - 420) / 64 - 8;
+    const grp = n < 3 ? 4 : 5; // llegan en grupos grandes
+    // se calcula cuándo despega cada grupo para que LLEGUEN repartidos a lo largo de la ruta (vienen desde muy lejos)
+    const nG = Math.ceil(nF / grp), A0 = 24;
+    for (let i = 0; i < nF; i++) {
+      const arrive = A0 + Math.floor(i / grp) * ((D - A0) / nG) * BC.rand(0.9, 1.1), lx = 420 + 64 * arrive;
+      const travel = Math.max(0, (BC.WORLD_W + 200 - lx) / 334);
+      q.push({ type: 'fighter', t: Math.max(0.5, arrive - travel) + (i % grp) * 0.5 });
+    }
+    // ataques sorpresa: grupos que caen en picada desde arriba, justo sobre la formación
+    const nB = 2 + n;
+    for (let i = 0; i < nB; i++) q.push({ type: 'bounce', t: 30 + (i + BC.rand(0.2, 0.8)) * ((D - 34) / nB), n: n < 3 ? 2 : 3 });
+    q.sort((a, b) => a.t - b.t);
+    this.queue = q; this.waveT = 0; this.breakT = 0; this.missionEnd = false;
+    this.alert('MISSION ' + n + ' · ESCORT THE BOMBERS', '#222');
+    setTimeout(() => this.state === 'playing' && this.wave === n && this.toast('INTEL: ' + nAA + ' FLAK GUNS ON THE ROUTE', '#e0b240'), 1600);
+  },
+  updateEscort(dt) {
+    if (this.breakT > 0) { this.breakT -= dt; if (this.breakT <= 0) this.nextWave(); return; }
+    const A = BC.Allies, L = A.lead;
+    this.waveT += dt;
+    while (this.queue.length && this.queue[0].t <= this.waveT) {
+      const it = this.queue.shift();
+      if (it.type === 'bounce') { // salen de entre las nubes, por encima de la pantalla, y se lanzan en picada
+        const top = Math.min(this.camY - 80, L.y - 380);
+        for (let k = 0; k < it.n; k++) BC.Enemies.spawn('fighter', { x: L.x + BC.rand(-380, 220) + k * 40, y: top - k * 50, ang: Math.PI / 2 + BC.rand(-0.35, 0.35), boost: 2.6 });
+        BC.Audio.stuka(3, 0.075);
+        this.alert('BANDITS ABOVE! SURPRISE ATTACK!', '#c0302a');
+        continue;
+      }
+      // todos vienen de la base enemiga: unos despegan de su pista y otros llegan volando desde más allá del mapa
+      if (Math.random() < 0.45) BC.Enemies.spawn('fighter');
+      else BC.Enemies.spawn('fighter', { x: BC.WORLD_W + BC.rand(80, 320), y: BC.clamp(L.y + BC.rand(-150, 260), BC.CEIL + 60, 300), ang: Math.PI });
+      if (Math.random() < 0.25) this.alert('ENEMY FIGHTERS INBOUND FROM THE ENEMY BASE!');
+    }
+    if (this.missionEnd) return;
+    if (!A.bombers().length && !A.list.some(u => u.kind === 'bomber' && u.dying)) {
+      this.missionEnd = true; this.state = 'ending'; this.endT = 3.2;
+      this.alert('BOMBER SQUADRON LOST', '#c0302a'); BC.Audio.setEngine(0, false);
+      return;
+    }
+    if (A.done) {
+      this.missionEnd = true;
+      const alive = A.bombers().length, wings = A.wings().length, bonus = 1500 * this.wave + alive * 300 + wings * 250;
+      this.addScore(bonus);
+      this.alert('MISSION ' + this.wave + ' COMPLETE  +' + bonus, '#2f6f3a');
+      this.toast(alive + '/' + A.total() + ' BOMBERS · ' + wings + '/' + A.SLOTS.length + ' WINGMEN RETURNED', '#eeeeee');
+      for (const e of BC.Enemies.list) if (!e.d.air) e.dead = true;
+      this.breakT = 5;
+    }
+  },
   updateWaves(dt) {
+    if (this.escort) return this.updateEscort(dt);
     if (this.breakT > 0) { this.breakT -= dt; if (this.breakT <= 0) BC.Build.enter(); return; }
     this.waveT += dt;
     while (this.queue.length && this.queue[0].t <= this.waveT) {
@@ -242,9 +334,11 @@ BC.Game = {
       if (s.type === 'destroyer' && Math.random() < 0.5) this.alert('ENEMY SHIPS SPOTTED!');
       if (s.type === 'battleship') this.alert('BATTLESHIP INCOMING!', '#c0302a');
       if (s.type === 'fighter' && Math.random() < 0.3) this.alert('AIRCRAFT INCOMING!');
+      if (s.type === 'divebomber' && Math.random() < 0.35) this.alert('DIVE BOMBERS ABOVE THE FLEET!');
+      if (s.type === 'torpbomber' && Math.random() < 0.4) this.alert('TORPEDO PLANES — LOW OVER THE WATER!');
     }
     if (!this.queue.length && BC.Enemies.list.length === 0) {
-      const bonus = 300 * this.wave + Math.round(BC.Base.hp) * 5;
+      const bonus = 300 * this.wave + (this.harbor ? Math.round(BC.Harbor.fleetHp() * 800) : Math.round(BC.Base.hp) * 5);
       this.addScore(bonus);
       this.alert('WAVE ' + this.wave + ' CLEARED  +' + bonus, '#2f6f3a');
       this.breakT = 2.5;
@@ -294,6 +388,7 @@ BC.Game = {
     const dt = Math.min(0.033, (t - this.last) / 1000); this.last = t;
     try { this.update(dt); this.render(); } catch (err) { console.error(err); }
     BC.Audio.music(this.state === 'menu');
+    BC.Audio.ambient(this.state === 'playing' || this.state === 'build' || this.state === 'ending', this.escort ? 'escort' : this.harbor ? 'harbor' : '', Math.min(0.1, (t - (this._ambT || t)) / 1000)); this._ambT = t;
     BC.Input.endFrame();
     requestAnimationFrame(tt => this.frame(tt));
   },
@@ -311,7 +406,7 @@ BC.Game = {
     if (this.state === 'paused') return;
     if (this.state === 'build') {
       BC.Build.update(dt);
-      BC.Weapons.update(dt); BC.Pickups.list.length = 0; BC.Base.update(dt); BC.EnemyBase.update(dt); BC.FX.update(dt);
+      BC.Weapons.update(dt); BC.Pickups.list.length = 0; BC.Base.update(dt); if (this.harbor) BC.Harbor.update(dt); BC.EnemyBase.update(dt); BC.FX.update(dt);
       this.alertT -= dt; for (const t of this.toasts) t.t += dt; this.toasts = this.toasts.filter(t => t.t < t.life);
       this.camX += (BC.Build.cam - this.camX) * Math.min(1, dt * 4);
       // subir la vista para que el suelo quede por encima de la barra de construcción
@@ -333,15 +428,22 @@ BC.Game = {
       BC.Player.update(dt);
       this.updateWaves(dt);
       this.updateDrops(dt);
+      if (this.harbor && (!BC.Harbor.afloat().length || BC.Harbor.fleetHp() < 0.12)) { // la flota está perdida
+        this.state = 'ending'; this.endT = 3.6; this.alert('THE FLEET HAS BEEN SUNK', '#c0302a'); BC.Audio.setEngine(0, false);
+      }
       this.survAcc += dt;
       if (this.survAcc >= 1) { this.survAcc -= 1; if (BC.Player.alive) { this.score += 2; this.points += 2; } }
     }
     if (this.state === 'ending') {
       this.endT -= dt;
-      if (Math.random() < dt * 9) BC.FX.explosion(BC.rand(60, 320), BC.rand(400, 480), BC.rand(0.8, 2.2), { debris: 6, shake: 4 });
+      if (!this.escort && !this.harbor && Math.random() < dt * 9) BC.FX.explosion(BC.rand(60, 320), BC.rand(400, 480), BC.rand(0.8, 2.2), { debris: 6, shake: 4 });
       if (this.endT <= 0) { this.gameOver(); return; }
     }
     BC.Enemies.update(dt);
+    BC.Crash.updateChutes(dt);
+    BC.Allies.update(dt);
+    if (this.escort || this.harbor) BC.Barrage.update(dt);
+    if (this.harbor) BC.Harbor.update(dt);
     BC.Defenses.update(dt);
     BC.Weapons.update(dt);
     BC.Pickups.update(dt);
@@ -361,7 +463,8 @@ BC.Game = {
     // cámara: sigue al avión con anticipación en la dirección de vuelo
     const P = BC.Player;
     let target = this.state === 'ending' ? 0 : P.x - this.viewW * 0.45 + P.vx * 0.55 + (P.isTank() ? Math.cos(P.aim) * this.viewW * 0.18 : 0);
-    if (P.isTurret() && this.state !== 'ending') target = P.x - this.viewW * (BC.Input.showTouch() ? 0.26 : 0.3) + Math.max(0, Math.cos(P.aim)) * this.viewW * (BC.Input.showTouch() ? 0.05 : 0.2);
+    if (P.isTurret() && this.harbor) target = P.x - this.viewW * 0.8; // puerto: la flota queda detrás (a la izquierda) de la torreta
+    else if (P.isTurret() && this.state !== 'ending') target = P.x - this.viewW * (BC.Input.showTouch() ? 0.26 : 0.3) + Math.max(0, Math.cos(P.aim)) * this.viewW * (BC.Input.showTouch() ? 0.05 : 0.2);
     if (!P.alive && this.state !== 'ending') target = P.x - this.viewW * 0.45;
     target = BC.clamp(target, P.isTurret() ? -500 : 0, Math.max(0, BC.WORLD_W - this.viewW));
     this.camX += (target - this.camX) * Math.min(1, dt * 3);
@@ -378,12 +481,14 @@ BC.Game = {
     BC.World.drawSky(c, vw, vh);
     c.setTransform(s, 0, 0, s, 0, -cy * s);
     BC.World.drawBackground(c, this.camX, vw);
+    if ((this.escort || this.harbor) && this.state !== 'menu') { c.setTransform(s, 0, 0, s, 0, 0); BC.Barrage.drawSky(c, vw, vh); }
     c.setTransform(s, 0, 0, s, (-this.camX + sx) * s, (sy - cy) * s);
     const x0 = this.camX, x1 = this.camX + vw;
     BC.World.drawGround(c, x0, x1);
+    if ((this.escort || this.harbor) && this.state !== 'menu') BC.Barrage.drawWorld(c, x0, x1);
     if (x0 < 400) BC.Base.draw(c);
     const LX = BC.Build.ZONE[1];
-    if (this.state === 'playing' && LX > x0 - 10 && LX < x1 + 10) { // línea de defensa
+    if (this.state === 'playing' && !this.escort && !this.harbor && LX > x0 - 10 && LX < x1 + 10) { // línea de defensa
       const gy = BC.World.groundY(LX);
       c.save(); c.strokeStyle = 'rgba(216,68,58,0.35)'; c.lineWidth = 1.5; c.setLineDash([6, 6]);
       c.beginPath(); c.moveTo(LX, gy - 260); c.lineTo(LX, gy); c.stroke(); c.setLineDash([]);
@@ -393,9 +498,12 @@ BC.Game = {
     if (x1 > BC.ENEMY_X - 100 && BC.World.map !== 'coast') BC.EnemyBase.draw(c);
     if (this.state !== 'menu') {
       BC.Pickups.draw(c, x0, x1);
+      BC.Harbor.draw(c, x0, x1);
       BC.Defenses.draw(c, x0, x1);
       if (this.state === 'build') BC.Build.drawGhost(c);
       BC.Enemies.draw(c, x0, x1);
+      BC.Allies.draw(c, x0, x1);
+      BC.Crash.draw(c, x0, x1);
       if (this.state === 'playing' || this.state === 'paused' || this.state === 'ending') BC.Player.draw(c);
       BC.Weapons.draw(c, x0, x1);
       this.drawLock(c);

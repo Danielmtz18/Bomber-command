@@ -38,6 +38,10 @@ BC.Player = {
   // posición inicial al empezar o tras la fase de preparación
   place() {
     if (this.isTank()) BC.TankCtl.place(this);
+    else if (BC.Game.escort && BC.Allies.lead) { // escolta: reaparece detrás del escuadrón
+      const L = BC.Allies.lead;
+      Object.assign(this, { x: Math.max(120, L.x - 260), y: L.y - 40, vx: this.plane.speed, vy: 0, face: 1, turn: null, roll: 1, pitch: 0, ang: 0, trail: [] });
+    }
     else Object.assign(this, { x: 170, y: BC.World.groundY(170) - 110, vx: this.plane.speed, vy: 0, face: 1, turn: null, roll: 1, pitch: 0, ang: 0, trail: [] });
   },
   // posición en el mundo de un punto local del avión (x hacia el morro, y hacia abajo)

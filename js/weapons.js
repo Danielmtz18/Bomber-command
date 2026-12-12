@@ -114,17 +114,32 @@ BC.Weapons = {
           break;
         }
         case 'ebullet': {
+          let au = null;
           o.x += o.vx * dt; o.y += o.vy * dt;
           const dh = BC.Defenses.hitSeg(o.px, o.py, o.x, o.y);
           if (P.alive && BC.segHit(o.px, o.py, o.x, o.y, P.x, P.y, P.r * 1.6, P.ry)) { P.damage(o.dmg); BC.FX.spark(o.x, o.y, BC.rand(0, 6.28), 150); kill = true; }
           else if (dh) { BC.Defenses.damage(dh, o.dmg * 0.5); BC.FX.spark(o.x, o.y, BC.rand(0, 6.28), 150, '#ffffff'); kill = true; }
+          else if (BC.Harbor.list.length && (au = BC.Harbor.hitSeg(o.px, o.py, o.x, o.y))) { BC.Harbor.damage(au, o.dmg * 0.3, o.x); BC.FX.spark(o.x, o.y, BC.rand(3.4, 6), 140, '#ffffff'); kill = true; }
+          else if (BC.Allies.list.length && (au = BC.Allies.hitSeg(o.px, o.py, o.x, o.y))) { BC.Allies.damage(au, o.dmg); BC.FX.spark(o.x, o.y, BC.rand(0, 6.28), 150); kill = true; }
           else if (o.y > W.groundY(o.x)) { BC.FX.impact(o.x, W.groundY(o.x)); if (o.base && o.x < BC.BASE_X) BC.Base.damage(o.dmg * 0.25, o.x, o.y); kill = true; }
           break;
         }
         case 'flak': {
           o.x += o.vx * dt; o.y += o.vy * dt;
-          const near = P.alive && BC.dist2(o.x, o.y, P.x, P.y) < 40 * 40;
-          if (near || o.t > o.fuse) { BC.FX.flak(o.x, o.y); if (P.alive) { const d = Math.sqrt(BC.dist2(o.x, o.y, P.x, P.y)); if (d < 60) P.damage(o.dmg * (1 - d / 60 * 0.6)); } kill = true; }
+          const near = (P.alive && BC.dist2(o.x, o.y, P.x, P.y) < 40 * 40) || (BC.Allies.list.length && BC.Allies.near(o.x, o.y, 34));
+          if (near || o.t > o.fuse) { BC.FX.flak(o.x, o.y); if (P.alive) { const d = Math.sqrt(BC.dist2(o.x, o.y, P.x, P.y)); if (d < 60) P.damage(o.dmg * (1 - d / 60 * 0.6)); } BC.Allies.splash(o.x, o.y, 55, o.dmg * 0.6); kill = true; }
+          break;
+        }
+        case 'torp': { // torpedo: corre bajo la superficie hacia el barco
+          o.x += o.vx * dt; o.y = BC.SEA_Y + 3;
+          if (Math.random() < dt * 14) BC.FX.splash(o.x + 8, BC.SEA_Y, 0.15);
+          const sh = BC.Harbor.at(o.x, BC.SEA_Y - 2);
+          if (sh) {
+            BC.Harbor.damage(sh, o.dmg, o.x);
+            BC.FX.explosion(o.x, BC.SEA_Y - 6, 1.5, { debris: 6, ground: false });
+            for (let j = 0; j < 4; j++) BC.FX.splash(o.x + BC.rand(-14, 14), BC.SEA_Y, 1.6);
+            BC.Audio.play('boom'); BC.FX.shakeAdd(4); kill = true;
+          }
           break;
         }
         case 'pflak': {
@@ -152,7 +167,9 @@ BC.Weapons = {
           o.vy += (o.k === 'shell' ? 420 : BC.GRAV) * dt;
           o.x += o.vx * dt; o.y += o.vy * dt;
           const gy = W.groundY(o.x);
-          if (P.alive && BC.segHit(o.px, o.py, o.x, o.y, P.x, P.y, P.r * 1.6, P.ry)) { this.explode(o.x, o.y, 50, 10, 'e', 0.8); kill = true; }
+          const sh = o.ship && BC.Harbor.at(o.x, o.y);
+          if (sh) { BC.Harbor.damage(sh, o.dmg, o.x); BC.FX.explosion(o.x, o.y, 1.2, { debris: 6, ground: false }); BC.Audio.play('boom'); kill = true; }
+          else if (P.alive && BC.segHit(o.px, o.py, o.x, o.y, P.x, P.y, P.r * 1.6, P.ry)) { this.explode(o.x, o.y, 50, 10, 'e', 0.8); kill = true; }
           else if (o.y > gy) {
             if (o.atP) { this.explode(o.x, gy, 55, o.dmg, 'e', 0.8); if (o.x < BC.BASE_X + 20) BC.Base.damage(o.dmg * 0.4, o.x, gy); }
             else if (o.x < BC.BASE_X + 20) BC.Base.damage(o.dmg, o.x, gy);
@@ -174,12 +191,18 @@ BC.Weapons = {
         case 'bullet': { // trazadora: borde oscuro + núcleo ámbar, visible sobre cielo claro y suelo negro
           const k = 0.028, tx = o.x - o.vx * k, ty = o.y - o.vy * k;
           c.lineCap = 'round';
-          c.strokeStyle = 'rgba(20,20,20,0.75)'; c.lineWidth = 3.4;
+          c.strokeStyle = 'rgba(20,20,20,0.6)'; c.lineWidth = 1.6;
           c.beginPath(); c.moveTo(o.x, o.y); c.lineTo(tx, ty); c.stroke();
-          c.strokeStyle = '#ffc94a'; c.lineWidth = 1.7;
+          c.strokeStyle = '#ffc94a'; c.lineWidth = 0.8;
           c.beginPath(); c.moveTo(o.x, o.y); c.lineTo(tx, ty); c.stroke();
-          c.fillStyle = '#fff4d0'; c.beginPath(); c.arc(o.x, o.y, 1.6, 0, 6.283); c.fill();
+          c.fillStyle = '#fff4d0'; c.beginPath(); c.arc(o.x, o.y, 0.9, 0, 6.283); c.fill();
           c.lineCap = 'butt';
+          break;
+        }
+        case 'torp': { // torpedo con estela blanca
+          c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 2; c.beginPath(); c.moveTo(o.x + 8, BC.SEA_Y + 1); c.lineTo(o.x + 70, BC.SEA_Y + 1); c.stroke();
+          c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 4; c.beginPath(); c.moveTo(o.x + 20, BC.SEA_Y + 1); c.lineTo(o.x + 110, BC.SEA_Y + 1); c.stroke();
+          c.fillStyle = '#151515'; c.fillRect(o.x - 6, BC.SEA_Y + 1.5, 12, 2.4);
           break;
         }
         case 'ebullet': { // balas enemigas: trazadora roja

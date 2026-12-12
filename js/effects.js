@@ -244,3 +244,117 @@ BC.FX = {
     c.globalAlpha = 1;
   }
 };
+
+// ===== CAÍDA REALISTA DE AVIONES DERRIBADOS =====
+// Al ser derribado, el avión conserva su impulso, el morro baja poco a poco siguiendo su trayectoria,
+// alabea (gira sobre su eje), suelta humo, fuego y piezas; algunos entran en barrena o en espiral
+// y a veces el piloto salta en paracaídas.
+BC.Crash = {
+  chutes: [], sounds: [],
+  reset() { this.chutes = []; for (const f of this.sounds) BC.Audio.fallStop(f, true); this.sounds = []; },
+  // al tocar el suelo se corta el sonido de la caída
+  landed(e) { if (e.cr && e.cr.snd) { BC.Audio.fallStop(e.cr.snd, true); e.cr.snd = null; } this.sounds = this.sounds.filter(f => !f.done); },
+  start(e, kind) {
+    const base = kind === 'fighter' ? 210 : kind === 'bomber' ? 95 : 30;
+    let v = Math.hypot(e.vx || 0, e.vy || 0);
+    const h0 = v > 1 ? Math.atan2(e.vy, e.vx) : (e.vx || -1) < 0 ? Math.PI : 0;
+    if (v < base) { v = base; e.vx = Math.cos(h0) * v; e.vy = Math.sin(h0) * v; }
+    const r = Math.random(), sg = Math.random() < 0.5 ? -1 : 1;
+    let mode = 'dive';
+    if (kind === 'fighter') mode = r < 0.5 ? 'dive' : r < 0.85 ? 'spiral' : 'flat';
+    else if (kind === 'bomber') mode = r < 0.7 ? 'dive' : 'spiral';
+    else mode = 'sag';
+    e.cr = { kind, mode, t: 0, sg, smk: 0, wob: Math.random() * 6, rollPh: 0,
+      rollRate: mode === 'spiral' ? sg * BC.rand(2.6, 4.2) * (kind === 'bomber' ? 0.35 : 1) : mode === 'flat' ? sg * BC.rand(1, 2) : sg * BC.rand(0.6, 1.3),
+      turn: mode === 'spiral' ? sg * (kind === 'bomber' ? BC.rand(0.25, 0.45) : BC.rand(0.7, 1.1)) : 0,
+      spin: mode === 'flat' ? sg * BC.rand(2.6, 4) : 0,
+      face: Math.cos(h0) < 0 ? -1 : 1,
+      chutes: [] };
+    e.ang = h0;
+    // paracaidistas: a veces el piloto (o la tripulación del bombardero) salta
+    if (kind === 'fighter' && Math.random() < 0.4) e.cr.chutes.push(BC.rand(0.5, 1.4));
+    if (kind === 'bomber') for (let i = 0; i < 3; i++) if (Math.random() < 0.5) e.cr.chutes.push(BC.rand(0.6, 2.8));
+    // zumbido del motor cayendo en picada
+    const G = BC.Game;
+    if (e.x > G.camX - 200 && e.x < G.camX + G.viewW + 200) { e.cr.snd = BC.Audio.fallStart(kind !== 'fighter'); if (e.cr.snd) this.sounds.push(e.cr.snd); }
+  },
+  update(e, dt) {
+    const cr = e.cr; if (!cr) return;
+    cr.t += dt;
+    const k = cr.kind, g = k === 'fighter' ? 230 : k === 'bomber' ? 150 : 40;
+    e.vy += g * dt;
+    e.vx *= Math.exp(-(k === 'airship' ? 0.6 : 0.16) * dt);
+    if (cr.mode === 'spiral') { // la trayectoria se curva poco a poco (espiral descendente)
+      // siempre se curva hacia abajo (sin dar vueltas completas)
+      const hd = Math.atan2(e.vy, e.vx), toDown = BC.angDiff(hd, Math.PI / 2);
+      const a = Math.sign(toDown) * Math.min(Math.abs(toDown), Math.abs(cr.turn) * Math.min(1, cr.t * 0.8) * dt), cs = Math.cos(a), sn = Math.sin(a);
+      const vx = e.vx * cs - e.vy * sn, vy = e.vx * sn + e.vy * cs; e.vx = vx; e.vy = vy;
+    }
+    if (cr.mode === 'flat') { e.vx *= Math.exp(-1.1 * dt); e.vy = Math.min(e.vy, 190); }
+    if (k === 'airship') e.vy = Math.min(e.vy, 75);
+    const v = Math.hypot(e.vx, e.vy); if (v > 520) { e.vx *= 520 / v; e.vy *= 520 / v; }
+    e.x += e.vx * dt; e.y += e.vy * dt;
+    cr.rollPh += cr.rollRate * dt;
+    const h = Math.atan2(e.vy, e.vx);
+    if (cr.mode === 'flat') e.ang += cr.spin * dt;                       // barrena plana: gira sobre sí mismo
+    else if (k === 'airship') e.ang += BC.clamp(BC.angDiff(e.ang, cr.face > 0 ? 0.6 : Math.PI - 0.6), -0.25 * dt, 0.25 * dt); // el dirigible cae de morro
+    else e.ang = h + Math.sin(cr.t * 2.3 + cr.wob) * 0.07;            // el morro sigue la trayectoria, con temblor
+    // humo, fuego y piezas que se desprenden
+    const rx = e.d ? e.d.rx : e.r || 14;
+    cr.smk += dt;
+    if (cr.smk > 0.035) {
+      cr.smk = 0;
+      const tx = e.x - Math.cos(e.ang) * rx * 0.3, ty = e.y - Math.sin(e.ang) * rx * 0.3, big = k === 'fighter' ? 0.7 : 1.1;
+      BC.FX.smoke(tx, ty, big, 0.9, -e.vx * 0.05, -6); BC.FX.fire(tx, ty, big * 0.8);
+      if (k === 'airship') BC.FX.fire(e.x + BC.rand(-rx, rx) * 0.7, e.y + BC.rand(-8, 8), 1);
+    }
+    if (Math.random() < dt * (k === 'fighter' ? 2.5 : 4)) BC.FX.debris(e.x, e.y, 0.5, e.vx * 0.3, e.vy * 0.3);
+    if (k !== 'fighter' && Math.random() < dt * 0.7) BC.FX.explosion(e.x + BC.rand(-rx, rx) * 0.5, e.y, 0.5, { debris: 2, shake: 0 });
+    // paracaidistas
+    for (let i = cr.chutes.length - 1; i >= 0; i--) {
+      cr.chutes[i] -= dt;
+      if (cr.chutes[i] <= 0) { cr.chutes.splice(i, 1); this.chutes.push({ x: e.x, y: e.y + 6, vx: e.vx * 0.35, vy: Math.min(e.vy, 120) * 0.5, t: 0, ph: Math.random() * 6, ally: !e.d }); }
+    }
+  },
+  // aplastamiento vertical de la silueta según el alabeo (1 = derecho, -1 = invertido)
+  rollScale(e) {
+    const cr = e.cr; if (!cr) return 1;
+    const up = Math.cos(e.ang) < 0 ? -1 : 1;
+    let r;
+    if (cr.mode === 'spiral') r = Math.cos(cr.rollPh) * up;
+    else if (cr.kind === 'airship') r = cr.face;
+    else r = up * (0.55 + 0.45 * Math.cos(cr.rollPh));
+    return Math.abs(r) < 0.12 ? (r < 0 ? -0.12 : 0.12) : r;
+  },
+  updateChutes(dt) {
+    for (const p of this.chutes) {
+      p.t += dt;
+      const open = p.t > 0.45;
+      p.vy += (open ? (48 - p.vy) * 2.2 : 300) * dt;
+      p.vx += ((open ? 14 : p.vx) - p.vx) * Math.min(1, dt * 1.5);
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.y > BC.World.groundY(p.x) - 2) p.gone = true;
+    }
+    this.chutes = this.chutes.filter(p => !p.gone);
+  },
+  draw(c, x0, x1) {
+    for (const p of this.chutes) {
+      if (p.x < x0 - 40 || p.x > x1 + 40) continue;
+      const open = BC.clamp((p.t - 0.45) / 0.35, 0, 1), sw = Math.sin(p.t * 1.6 + p.ph) * 0.18 * open;
+      c.save(); c.translate(p.x, p.y); c.rotate(sw);
+      // persona
+      c.fillStyle = '#1a1a1a'; c.beginPath(); c.arc(0, -2, 1.8, 0, 6.283); c.fill(); c.fillRect(-1.4, 0, 2.8, 5); c.fillRect(-1.6, 5, 1.2, 3); c.fillRect(0.4, 5, 1.2, 3);
+      if (open > 0) {
+        const W = 11 * open, H = 7 * open, cy = -20;
+        c.strokeStyle = 'rgba(30,30,30,0.6)'; c.lineWidth = 0.6; c.beginPath();
+        for (const lx of [-W, -W * 0.4, W * 0.4, W]) { c.moveTo(0, -1); c.lineTo(lx, cy); } c.stroke();
+        c.fillStyle = p.ally ? '#e8e6dc' : '#bdbbb2';
+        c.beginPath(); c.moveTo(-W, cy); c.quadraticCurveTo(-W, cy - H * 1.6, 0, cy - H * 1.6); c.quadraticCurveTo(W, cy - H * 1.6, W, cy);
+        c.quadraticCurveTo(W * 0.5, cy - H * 0.35, 0, cy); c.quadraticCurveTo(-W * 0.5, cy - H * 0.35, -W, cy); c.fill();
+        c.strokeStyle = '#3a3a3a'; c.lineWidth = 0.8; c.stroke();
+        c.strokeStyle = 'rgba(0,0,0,0.2)'; c.beginPath(); c.moveTo(0, cy - H * 1.6); c.lineTo(0, cy); c.stroke();
+      }
+      c.restore();
+    }
+  }
+};

@@ -48,21 +48,27 @@ BC.HUD = {
     // --- barra superior ---
     const cw = 104 * u, cx = w / 2, top = 8 * u, lab = 9 * u;
     const cols = [cx - cw * 1.55, cx - cw * 0.5, cx + cw * 0.55, cx + cw * 1.55];
+    if (G.escort) { // fondo claro para leer la barra sobre el cielo oscuro
+      c.fillStyle = 'rgba(235,235,235,0.72)'; this.rrect(c, cols[0] - cw * 0.55, top - 3 * u, cols[3] - cols[0] + cw * 1.1, 47 * u, 6 * u); c.fill();
+    }
     c.font = this.font(lab); c.fillStyle = '#2a2a2a';
-    ['HEALTH', 'SCORE', 'BASE', 'WAVE'].forEach((t, i) => c.fillText(t, cols[i], top + lab));
+    const esc = G.escort;
+    (esc ? ['HEALTH', 'SCORE', 'BOMBERS', 'MISSION'] : ['HEALTH', 'SCORE', G.harbor ? 'FLEET' : 'BASE', 'WAVE']).forEach((t, i) => c.fillText(t, cols[i], top + lab));
     const by = top + lab + 4 * u, bh = 12 * u, bw = cw * 0.86;
     const hr = P.hp / P.maxHp;
     this.bar(c, cols[0] - bw / 2, by, bw, bh, hr, P.hurtT > 0 ? '#ffffff' : this.barCol(hr));
-    this.bar(c, cols[2] - bw / 2, by, bw, bh, BC.Base.hp / BC.Base.max, BC.Base.flash > 0 ? '#ffffff' : this.barCol(BC.Base.hp / BC.Base.max));
+    if (esc) { const br = BC.Allies.bomberHp(); this.bar(c, cols[2] - bw / 2, by, bw, bh, br, this.barCol(br)); }
+    else if (G.harbor) { const fr = BC.Harbor.fleetHp(); this.bar(c, cols[2] - bw / 2, by, bw, bh, fr, this.barCol(fr)); }
+    else this.bar(c, cols[2] - bw / 2, by, bw, bh, BC.Base.hp / BC.Base.max, BC.Base.flash > 0 ? '#ffffff' : this.barCol(BC.Base.hp / BC.Base.max));
     c.fillStyle = 'rgba(255,255,255,0.75)'; c.fillRect(cols[1] - bw / 2, by, bw, bh); c.strokeStyle = '#1c1c1c'; c.strokeRect(cols[1] - bw / 2 + 0.5, by + 0.5, bw - 1, bh - 1);
     c.fillRect(cols[3] - bw / 2, by, bw, bh); c.strokeRect(cols[3] - bw / 2 + 0.5, by + 0.5, bw - 1, bh - 1);
     c.fillStyle = '#111'; c.font = this.font(10 * u, true);
     c.fillText(String(Math.floor(G.score)), cols[1], by + bh - 3 * u);
-    c.fillText(G.wave + '  ·  ' + G.remaining() + ' LEFT', cols[3], by + bh - 3 * u);
+    c.fillText(esc ? G.wave + '  ·  ' + Math.round(BC.Allies.progress() * 100) + '%' : G.wave + '  ·  ' + G.remaining() + ' LEFT', cols[3], by + bh - 3 * u);
     c.font = this.font(8 * u); c.fillStyle = '#444';
     c.fillText('best ' + G.best, cols[1], by + bh + 10 * u);
     c.fillStyle = '#2f7a3a'; c.font = this.font(9 * u, true);
-    c.fillText('PTS ' + Math.floor(G.points), cols[2], by + bh + 10 * u);
+    c.fillText(esc ? BC.Allies.bombers().length + '/' + BC.Allies.total() + ' · ALA ' + BC.Allies.wings().length + '/' + BC.Allies.SLOTS.length : G.harbor ? BC.Harbor.afloat().length + '/' + BC.Harbor.list.length + ' SHIPS · PTS ' + Math.floor(G.points) : 'PTS ' + Math.floor(G.points), cols[2], by + bh + 10 * u);
     c.font = this.font(8 * u); c.fillStyle = '#444';
     if (P.repairing && P.alive) { c.fillStyle = '#2f7a3a'; c.fillText('REPAIRING', cols[0], by + bh + 10 * u); }
     else if (hr < 0.3 && P.alive && Math.sin(now * 8) > 0) { c.fillStyle = '#c0302a'; c.fillText('LOW HEALTH', cols[0], by + bh + 10 * u); }
@@ -112,6 +118,7 @@ BC.HUD = {
     if (G.state !== 'build') this.compass(c, L.compass, u, now);
     if (G.state !== 'build') {
       this.minimap(c, w, h, u);
+      this.bomberArrow(c, w, h, u);
       if (BC.Input.showTouch()) this.touch(c, w, h, u);
     }
     if (BC.Input.mouseAim() && G.state === 'playing' && P.alive) this.crosshair(c, BC.Input.mouse.x, BC.Input.mouse.y, u);
@@ -132,8 +139,8 @@ BC.HUD = {
     c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y); c.closePath();
   },
   // icono de cada arma (dibujado en un cuadro de 46 unidades centrado en 0,0)
-  icon(c, id) {
-    c.strokeStyle = '#f4f4f4'; c.fillStyle = '#f4f4f4'; c.lineWidth = 2.2; c.lineCap = 'round';
+  icon(c, id, col = '#f4f4f4') {
+    c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 2.2; c.lineCap = 'round';
     if (id === 'mg') { for (let j = -1; j <= 1; j++) { c.beginPath(); c.moveTo(j * 9 - 4, 4); c.lineTo(j * 9 + 3, -4); c.stroke(); } }
     else if (id === 'tmg') { for (let j = -1; j <= 1; j++) { c.beginPath(); c.moveTo(j * 7 - 2, 9); c.lineTo(j * 7 + 4, -9); c.stroke(); } }
     else if (id === 'cannon') { c.lineWidth = 1.6; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(-14, 10); c.quadraticCurveTo(0, -22, 14, 10); c.stroke(); c.setLineDash([]); c.beginPath(); c.arc(14, 9, 3.6, 0, 6.283); c.fill(); }
@@ -143,42 +150,89 @@ BC.HUD = {
     else { for (let j = 0; j < 6; j++) { const a = j * 1.047; c.beginPath(); c.arc(Math.cos(a) * 8.5, Math.sin(a) * 8.5, 2.7, 0, 6.283); c.fill(); } c.beginPath(); c.arc(0, 0, 3.6, 0, 6.283); c.fill(); }
     c.lineCap = 'butt';
   },
+  // botón de munición: placa metálica militar con remaches, piloto de selección,
+  // icono con relieve, medidor por segmentos y número estarcido
+  CODES: { mg: 'MG', tmg: 'MG', missile: 'RKT', bomb: 'BMB', cluster: 'CLS', cannon: 'CAN', aashell: 'FLAK' },
   slot(c, s, id, sel, ammo, u, i) {
-    const P = BC.Player, max = P.MAX_AMMO[i] || 1, frac = BC.clamp(ammo / max, 0, 1), empty = ammo < 1;
-    const held = sel && BC.Input.slotId !== null, r = 7 * u;
+    const P = BC.Player, w = P.weapons()[i], max = P.MAX_AMMO[i] || 1, frac = BC.clamp(ammo / max, 0, 1), empty = ammo < 1;
+    const held = sel && BC.Input.slotId !== null, r = 6 * u, x = s.x, y = s.y, S = s.s, now = performance.now() / 1000;
+    const amber = '#e8b44a', low = !empty && frac < 0.25;
     c.save();
-    // tarjeta con degradado
-    if (sel) { c.shadowColor = 'rgba(255,255,255,0.55)'; c.shadowBlur = 10 * u; }
-    const g = c.createLinearGradient(0, s.y, 0, s.y + s.s);
-    g.addColorStop(0, held ? 'rgba(255,255,255,0.55)' : sel ? 'rgba(70,70,70,0.75)' : 'rgba(40,40,40,0.55)');
-    g.addColorStop(1, held ? 'rgba(220,220,220,0.45)' : sel ? 'rgba(20,20,20,0.8)' : 'rgba(12,12,12,0.6)');
-    this.rrect(c, s.x, s.y, s.s, s.s, r); c.fillStyle = g; c.fill();
-    c.shadowBlur = 0;
-    c.strokeStyle = empty ? 'rgba(216,68,58,0.9)' : sel ? '#ffffff' : 'rgba(255,255,255,0.32)'; c.lineWidth = sel ? 2 : 1;
-    c.stroke();
-    // icono
-    c.globalAlpha = empty ? 0.35 : 1;
-    c.save(); c.translate(s.x + s.s / 2, s.y + s.s * 0.44); const k = s.s / 50; c.scale(k, k); this.icon(c, id); c.restore();
-    c.globalAlpha = 1;
-    // enfriamiento (barrido oscuro mientras recarga el disparo)
-    const w = P.weapons()[i], cdTot = w.cd * (P.plane.cdMul[i] || 1);
-    if (sel && cdTot > 0.3 && P.fireCd > 0) {
-      const f = BC.clamp(P.fireCd / cdTot, 0, 1), cx = s.x + s.s / 2, cy = s.y + s.s * 0.44;
-      c.fillStyle = 'rgba(0,0,0,0.45)'; c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, s.s * 0.36, -Math.PI / 2, -Math.PI / 2 + f * 6.283); c.closePath(); c.fill();
+    // sombra exterior y resplandor ámbar si está elegida
+    c.shadowColor = sel ? 'rgba(232,180,74,0.75)' : 'rgba(0,0,0,0.45)'; c.shadowBlur = sel ? 12 * u : 4 * u; c.shadowOffsetY = sel ? 0 : 2 * u;
+    const g = c.createLinearGradient(x, y, x + S * 0.4, y + S);
+    g.addColorStop(0, held ? '#6d705f' : sel ? '#4b4e40' : '#3a3c33'); g.addColorStop(0.55, held ? '#4a4c40' : sel ? '#2e3027' : '#25271f'); g.addColorStop(1, '#16170f');
+    this.rrect(c, x, y, S, S, r); c.fillStyle = g; c.fill();
+    c.shadowColor = 'transparent'; c.shadowBlur = 0; c.shadowOffsetY = 0;
+    // textura de chapa: rayas diagonales muy suaves
+    c.save(); this.rrect(c, x, y, S, S, r); c.clip();
+    c.strokeStyle = 'rgba(255,255,255,0.035)'; c.lineWidth = 1;
+    for (let k = -S; k < S; k += 4 * u) { c.beginPath(); c.moveTo(x + k, y + S); c.lineTo(x + k + S, y); c.stroke(); }
+    // franja superior con el código del arma
+    c.fillStyle = sel ? 'rgba(232,180,74,0.18)' : 'rgba(0,0,0,0.28)'; c.fillRect(x, y, S, 11 * u);
+    c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(x, y + 11 * u, S, 1);
+    // aviso de vacío: rayas rojas diagonales
+    if (empty) {
+      c.strokeStyle = 'rgba(216,68,58,0.28)'; c.lineWidth = 3 * u;
+      for (let k = -S; k < S * 1.2; k += 9 * u) { c.beginPath(); c.moveTo(x + k, y + S); c.lineTo(x + k + S * 0.7, y + 11 * u); c.stroke(); }
     }
-    // medidor de munición + cantidad
-    const bx = s.x + 6 * u, bw = s.s - 12 * u, by = s.y + s.s - 7 * u;
-    c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(bx, by, bw, 2.5 * u);
-    c.fillStyle = empty ? '#d8443a' : frac < 0.25 ? '#e0b240' : '#f2f2f2'; c.fillRect(bx, by, bw * frac, 2.5 * u);
-    c.font = this.font(8.5 * u, true); c.textAlign = 'right';
-    c.fillStyle = empty ? '#ff7a6e' : '#f2f2f2'; c.fillText(String(Math.floor(ammo)), s.x + s.s - 5 * u, by - 3 * u);
-    c.textAlign = 'left'; c.font = this.font(7.5 * u); c.fillStyle = 'rgba(255,255,255,0.6)'; c.fillText(String(i + 1), s.x + 5 * u, s.y + 10 * u);
-    // nombre del arma elegida a la derecha
+    c.restore();
+    // bisel: luz arriba-izquierda, sombra abajo-derecha
+    c.lineWidth = 1;
+    c.strokeStyle = 'rgba(255,255,255,0.22)'; c.beginPath(); c.moveTo(x + r, y + 1); c.lineTo(x + S - r, y + 1); c.moveTo(x + 1, y + r); c.lineTo(x + 1, y + S - r); c.stroke();
+    c.strokeStyle = 'rgba(0,0,0,0.6)'; c.beginPath(); c.moveTo(x + r, y + S - 1); c.lineTo(x + S - r, y + S - 1); c.moveTo(x + S - 1, y + r); c.lineTo(x + S - 1, y + S - r); c.stroke();
+    // borde
+    this.rrect(c, x + 0.5, y + 0.5, S - 1, S - 1, r);
+    c.strokeStyle = empty ? (Math.sin(now * 6) > 0 ? '#d8443a' : 'rgba(216,68,58,0.5)') : sel ? amber : 'rgba(150,150,130,0.45)'; c.lineWidth = sel ? 2 : 1; c.stroke();
+    // remaches en las esquinas
+    for (const [rx, ry] of [[x + 4 * u, y + S - 4 * u], [x + S - 4 * u, y + S - 4 * u]]) {
+      c.fillStyle = 'rgba(0,0,0,0.55)'; c.beginPath(); c.arc(rx + 0.6, ry + 0.6, 1.6 * u, 0, 6.283); c.fill();
+      c.fillStyle = '#9c9e90'; c.beginPath(); c.arc(rx, ry, 1.4 * u, 0, 6.283); c.fill();
+    }
+    // número y código estarcidos
+    c.textAlign = 'left'; c.font = this.font(7 * u, true);
+    c.fillStyle = sel ? amber : 'rgba(230,230,215,0.7)'; c.fillText(String(i + 1), x + 4 * u, y + 8.5 * u);
+    let code = this.CODES[id] || id.toUpperCase(); if (/CRITICAL/.test(w.name)) code = 'CRIT';
+    c.font = this.font(6.5 * u); c.fillStyle = sel ? '#f5dfa8' : 'rgba(220,220,205,0.55)'; c.fillText(code, x + 12 * u, y + 8.5 * u);
+    // piloto de selección (luz ámbar encendida / apagada)
+    const lx = x + S - 6 * u, ly = y + 5.5 * u;
+    if (sel) { const lg = c.createRadialGradient(lx, ly, 0, lx, ly, 5 * u); lg.addColorStop(0, 'rgba(255,214,120,0.9)'); lg.addColorStop(1, 'rgba(255,190,80,0)'); c.fillStyle = lg; c.beginPath(); c.arc(lx, ly, 5 * u, 0, 6.283); c.fill(); }
+    c.fillStyle = sel ? '#ffd27a' : '#4a4a3e'; c.beginPath(); c.arc(lx, ly, 2 * u, 0, 6.283); c.fill();
+    c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 0.8; c.stroke();
+    // icono con relieve (sombra oscura desplazada)
+    const icy = y + S * 0.47, kk = S / 56;
+    c.globalAlpha = empty ? 0.35 : 1;
+    c.save(); c.translate(x + S / 2 + 1.3 * u, icy + 1.6 * u); c.scale(kk, kk); this.icon(c, id, 'rgba(0,0,0,0.55)'); c.restore();
+    c.save(); c.translate(x + S / 2, icy); c.scale(kk, kk); this.icon(c, id, sel ? '#fff6e0' : '#e4e4da'); c.restore();
+    c.globalAlpha = 1;
+    // enfriamiento: barrido oscuro mientras recarga el disparo
+    const cdTot = w.cd * (P.plane.cdMul[i] || 1);
+    if (sel && cdTot > 0.3 && P.fireCd > 0) {
+      const f = BC.clamp(P.fireCd / cdTot, 0, 1), cx = x + S / 2;
+      c.fillStyle = 'rgba(0,0,0,0.5)'; c.beginPath(); c.moveTo(cx, icy); c.arc(cx, icy, S * 0.3, -Math.PI / 2, -Math.PI / 2 + f * 6.283); c.closePath(); c.fill();
+    }
+    // medidor por segmentos (como cargador)
+    const nSeg = 8, bx = x + 4 * u, bw = S - 8 * u, by = y + S - 10.5 * u, bh = 3.2 * u, sw = (bw - (nSeg - 1) * 1.2 * u) / nSeg;
+    const lit = Math.ceil(frac * nSeg - 0.001), segCol = empty ? '#d8443a' : low ? (Math.sin(now * 8) > -0.2 ? '#e0a040' : '#8a6a30') : sel ? '#f2e2b0' : '#cfcfc2';
+    for (let k = 0; k < nSeg; k++) {
+      const sx = bx + k * (sw + 1.2 * u);
+      c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillRect(sx, by, sw, bh);
+      if (k < lit) { c.fillStyle = segCol; c.fillRect(sx, by, sw, bh); c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(sx, by, sw, bh * 0.35); }
+    }
+    // cantidad en una plaquita
+    const txt = String(Math.floor(ammo)); c.font = this.font(8 * u, true);
+    const tw = c.measureText(txt).width + 5 * u, tx = x + S - tw - 3 * u, ty = by - 10.5 * u;
+    c.fillStyle = 'rgba(0,0,0,0.55)'; this.rrect(c, tx, ty, tw, 9.5 * u, 2 * u); c.fill();
+    c.textAlign = 'center'; c.fillStyle = empty ? '#ff7a6e' : low ? '#f0c060' : '#f4f4ea'; c.fillText(txt, tx + tw / 2, ty + 7.6 * u);
+    // etiqueta con el nombre del arma elegida (con muesca, como chapa militar)
     if (sel) {
-      const name = w.name, tx = s.x + s.s + 8 * u, ty = s.y + s.s / 2;
-      c.font = this.font(8.5 * u, true); const tw = c.measureText(name).width + 12 * u;
-      this.rrect(c, tx, ty - 8 * u, tw, 16 * u, 8 * u); c.fillStyle = 'rgba(15,15,15,0.6)'; c.fill();
-      c.fillStyle = '#f2f2f2'; c.fillText(name, tx + 6 * u, ty + 3 * u);
+      const name = empty ? w.name + ' · EMPTY' : w.name, lx2 = x + S + 7 * u, cy = y + S / 2;
+      c.font = this.font(8.5 * u, true); const lw = c.measureText(name).width + 18 * u, hh = 9 * u;
+      c.beginPath(); c.moveTo(lx2, cy); c.lineTo(lx2 + 6 * u, cy - hh); c.lineTo(lx2 + lw, cy - hh); c.lineTo(lx2 + lw, cy + hh); c.lineTo(lx2 + 6 * u, cy + hh); c.closePath();
+      const tg = c.createLinearGradient(0, cy - hh, 0, cy + hh); tg.addColorStop(0, 'rgba(58,60,50,0.92)'); tg.addColorStop(1, 'rgba(24,25,19,0.92)');
+      c.fillStyle = tg; c.fill(); c.strokeStyle = empty ? '#d8443a' : amber; c.lineWidth = 1; c.stroke();
+      c.fillStyle = empty ? '#d8443a' : amber; c.fillRect(lx2 + 8 * u, cy - hh + 3 * u, 2 * u, hh * 2 - 6 * u);
+      c.textAlign = 'left'; c.fillStyle = empty ? '#ff8a7e' : '#f5e6c0'; c.fillText(name, lx2 + 13 * u, cy + 3 * u);
     }
     c.restore(); c.textAlign = 'center';
   },
@@ -217,6 +271,27 @@ BC.HUD = {
     c.restore();
   },
 
+  // modo escolta: flecha en el borde de la pantalla hacia los bombarderos cuando no se ven
+  bomberArrow(c, w, h, u) {
+    const G = BC.Game, bs = BC.Allies.bombers();
+    if (!G.escort || !bs.length || G.state !== 'playing') return;
+    let mx = 0, my = 0; for (const b of bs) { mx += b.x; my += b.y; } mx /= bs.length; my /= bs.length;
+    const k = G.scale / G.dpr, sx = (mx - G.camX) * k, sy = (my - G.camY) * k, m = 40 * u;
+    if (sx > m && sx < w - m && sy > 70 * u && sy < h - m) return;
+    const cx = w / 2, cy = h / 2, a = Math.atan2(sy - cy, sx - cx);
+    const t = Math.min((w / 2 - m) / Math.abs(Math.cos(a) || 1e-6), (h / 2 - m - 30 * u) / Math.abs(Math.sin(a) || 1e-6));
+    const ax = cx + Math.cos(a) * t, ay = cy + Math.sin(a) * t + 15 * u;
+    const pulse = 0.75 + 0.25 * Math.sin(performance.now() / 180);
+    c.save(); c.translate(ax, ay); c.rotate(a);
+    c.globalAlpha = pulse; c.fillStyle = '#7fa83e'; c.strokeStyle = '#1c1c1c'; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(16 * u, 0); c.lineTo(-8 * u, -11 * u); c.lineTo(-3 * u, 0); c.lineTo(-8 * u, 11 * u); c.closePath(); c.fill(); c.stroke();
+    c.restore();
+    const dist = Math.round(Math.hypot(mx - BC.Player.x, my - BC.Player.y) / 10) * 10;
+    c.globalAlpha = 1; c.font = this.font(9 * u, true); c.textAlign = 'center';
+    const tx = ax - Math.cos(a) * 30 * u, ty = ay - Math.sin(a) * 26 * u;
+    c.fillStyle = 'rgba(20,20,20,0.7)'; const tw = c.measureText('BOMBERS ' + dist + 'm').width + 10 * u; c.fillRect(tx - tw / 2, ty - 10 * u, tw, 14 * u);
+    c.fillStyle = '#b9e07f'; c.fillText('BOMBERS ' + dist + 'm', tx, ty);
+  },
   minimap(c, w, h, u) {
     const mw = Math.min(380 * u, w * 0.42), x = w / 2 - mw / 2, y = h - 14 * u, sx = mw / BC.WORLD_W;
     const G = BC.Game;
@@ -232,6 +307,8 @@ BC.HUD = {
       const ex = BC.clamp(x + e.x * sx, x, x + mw);
       if (e.d.air) c.fillRect(ex - 1, y - 4 * u, 2, 2); else c.fillRect(ex - 1.5, y + 1 * u, 3, 3);
     }
+    for (const sh of BC.Harbor.list) { c.fillStyle = sh.sunk ? '#7a3a30' : '#9fd36a'; c.fillRect(BC.clamp(x + sh.x * sx, x, x + mw) - 3, y + 0.5 * u, 6, 3); }
+    for (const a of BC.Allies.list) { if (a.dying) continue; c.fillStyle = a.kind === 'bomber' ? '#9fd36a' : '#6cbf6f'; const ax = BC.clamp(x + a.x * sx, x, x + mw); c.fillRect(ax - (a.kind === 'bomber' ? 2 : 1), y - 4 * u, a.kind === 'bomber' ? 4 : 2, a.kind === 'bomber' ? 4 : 2); }
     if (BC.Player.alive) { c.fillStyle = '#ffffff'; const px = x + BC.Player.x * sx; c.beginPath(); c.moveTo(px, y - 6 * u); c.lineTo(px - 3, y + 2); c.lineTo(px + 3, y + 2); c.fill(); }
   },
 

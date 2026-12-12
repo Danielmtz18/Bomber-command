@@ -1,16 +1,18 @@
 // Service worker: guarda el juego para que funcione sin internet y se instale como app.
 // Al publicar una versión nueva, cambia el número de VERSION para que se actualice.
-const VERSION = 'bc-v25';
+const VERSION = 'bc-v40';
 const FILES = [
   "./",
   "index.html",
   "manifest.json",
+  "js/allies.js",
   "js/audio.js",
   "js/core.js",
   "js/defenses.js",
   "js/effects.js",
   "js/enemies.js",
   "js/game.js",
+  "js/harbor.js",
   "js/hud.js",
   "js/input.js",
   "js/pickups.js",
@@ -19,13 +21,16 @@ const FILES = [
   "js/tank.js",
   "js/weapons.js",
   "js/world.js",
+  "sfx/airstrike.mp3",
   "sfx/bomb_fall.mp3",
   "sfx/engine_loop.wav",
   "sfx/explosion.mp3",
+  "sfx/falling.mp3",
   "sfx/medium.mp3",
   "sfx/menu_music.mp3",
   "sfx/mg.mp3",
   "sfx/pickup.mp3",
+  "sfx/radio.mp3",
   "sfx/siren.mp3",
   "icons/apple-touch-icon.png",
   "icons/icon-192.png",

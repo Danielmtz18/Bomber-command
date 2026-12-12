@@ -204,27 +204,67 @@ BC.TankCtl = {
       if (y > W.groundY(x)) { hit = [x, W.groundY(x)]; break; }
       pts.push([x, y]);
     }
-    c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
-    const path = () => { c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (const q of pts) c.lineTo(q[0], q[1]); if (hit) c.lineTo(hit[0], hit[1]); };
-    path(); c.strokeStyle = 'rgba(15,15,15,0.55)'; c.lineWidth = 4.5 / Math.min(1, BC.Game.zoom); c.stroke();
-    path(); c.strokeStyle = '#ffc94a'; c.lineWidth = 2 / Math.min(1, BC.Game.zoom); c.setLineDash([10, 8]); c.lineDashOffset = -performance.now() / 40; c.stroke();
-    c.setLineDash([]);
-    if (hit) {
-      const r = 80, s = 1 / Math.min(1, BC.Game.zoom);
-      c.strokeStyle = 'rgba(216,68,58,0.85)'; c.lineWidth = 2.5 * s;
-      c.beginPath(); c.arc(hit[0], hit[1], r, Math.PI, 0); c.stroke();
-      c.lineWidth = 3.5 * s; c.beginPath(); c.moveTo(hit[0] - 9 * s, hit[1] - 9 * s); c.lineTo(hit[0] + 9 * s, hit[1] + 9 * s); c.moveTo(hit[0] + 9 * s, hit[1] - 9 * s); c.lineTo(hit[0] - 9 * s, hit[1] + 9 * s); c.stroke();
+    // trayectoria: puntos de mira (gris claro con sombra) que se desvanecen, y marca de impacto con corchetes
+    const s = 1 / Math.min(1, BC.Game.zoom);
+    if (hit) pts.push(hit);
+    this.dots(c, pts, s);
+    if (hit) this.impact(c, hit[0], hit[1], s, 70);
+  },
+  // puntos espaciados a lo largo de una polilínea
+  dots(c, pts, s) {
+    const step = 15 * s, off = (performance.now() / 30) % step;
+    let total = 0; for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    let acc = 0, next = off, k = 0;
+    c.save();
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], L = Math.hypot(x1 - x0, y1 - y0);
+      while (next <= acc + L) {
+        const u = (next - acc) / L, x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u, f = 1 - next / total, big = k % 6 === 0;
+        c.globalAlpha = 0.25 + 0.7 * f;
+        c.fillStyle = 'rgba(0,0,0,0.45)'; c.beginPath(); c.arc(x, y, (big ? 2.6 : 2) * s, 0, 6.283); c.fill();
+        c.fillStyle = '#ecebe2'; c.beginPath(); c.arc(x, y, (big ? 1.6 : 1.1) * s, 0, 6.283); c.fill();
+        next += step; k++;
+      }
+      acc += L;
     }
     c.restore();
   },
-  // línea de tiro recta para la ametralladora y el proyectil antiaéreo
+  // marca de impacto: corchetes en las esquinas, punto central y radio de la explosión
+  impact(c, x, y, s, r) {
+    c.save();
+    c.strokeStyle = 'rgba(236,235,226,0.35)'; c.lineWidth = 1 * s; c.setLineDash([3 * s, 5 * s]);
+    c.beginPath(); c.arc(x, y, r, Math.PI, 0); c.stroke(); c.setLineDash([]);
+    const k = 9 * s, g = 4 * s;
+    for (const [col, w] of [['rgba(0,0,0,0.55)', 3.2 * s], ['#ecebe2', 1.4 * s]]) {
+      c.strokeStyle = col; c.lineWidth = w; c.beginPath();
+      for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(x + dx * k, y + dy * (k - g)); c.lineTo(x + dx * k, y + dy * k); c.lineTo(x + dx * (k - g), y + dy * k); }
+      c.stroke();
+    }
+    c.fillStyle = '#d8443a'; c.beginPath(); c.arc(x, y, 1.6 * s, 0, 6.283); c.fill();
+    c.restore();
+  },
+  // mira de tiro recto (ametralladora / antiaéreo): puntos con marcas de distancia y retícula al final
   drawLine(c, p, len) {
-    const m = this.muzzle(p), s = 1 / Math.min(1, BC.Game.zoom), ex = m.x + Math.cos(p.aim) * len, ey = m.y + Math.sin(p.aim) * len;
-    c.save(); c.lineCap = 'round';
-    c.strokeStyle = 'rgba(15,15,15,0.45)'; c.lineWidth = 3.5 * s; c.beginPath(); c.moveTo(m.x, m.y); c.lineTo(ex, ey); c.stroke();
-    c.strokeStyle = 'rgba(255,201,74,0.9)'; c.lineWidth = 1.5 * s; c.setLineDash([8, 8]); c.beginPath(); c.moveTo(m.x, m.y); c.lineTo(ex, ey); c.stroke();
-    c.setLineDash([]); c.strokeStyle = 'rgba(216,68,58,0.9)'; c.lineWidth = 2 * s;
-    c.beginPath(); c.arc(ex, ey, 8 * s, 0, 6.283); c.stroke();
+    const m = this.muzzle(p), s = 1 / Math.min(1, BC.Game.zoom), ca = Math.cos(p.aim), sa = Math.sin(p.aim), ex = m.x + ca * len, ey = m.y + sa * len;
+    this.dots(c, [[m.x, m.y], [ex, ey]], s);
+    c.save();
+    // marcas de distancia perpendiculares cada 250
+    for (let d = 250; d < len - 40; d += 250) {
+      const x = m.x + ca * d, y = m.y + sa * d, f = 1 - d / len, w = 5 * s;
+      c.globalAlpha = 0.3 + 0.6 * f;
+      for (const [col, lw] of [['rgba(0,0,0,0.5)', 3 * s], ['#ecebe2', 1.2 * s]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(x - sa * w, y + ca * w); c.lineTo(x + sa * w, y - ca * w); c.stroke(); }
+    }
+    c.globalAlpha = 0.9;
+    // retícula: círculo con cuatro huecos y marcas hacia dentro
+    const R = 9 * s;
+    for (const [col, lw] of [['rgba(0,0,0,0.5)', 3 * s], ['#ecebe2', 1.3 * s]]) {
+      c.strokeStyle = col; c.lineWidth = lw;
+      for (let q = 0; q < 4; q++) { c.beginPath(); c.arc(ex, ey, R, q * Math.PI / 2 + 0.3, q * Math.PI / 2 + Math.PI / 2 - 0.3); c.stroke(); }
+      c.beginPath();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.moveTo(ex + dx * (R + 4 * s), ey + dy * (R + 4 * s)); c.lineTo(ex + dx * (R - 3 * s), ey + dy * (R - 3 * s)); }
+      c.stroke();
+    }
+    c.fillStyle = '#d8443a'; c.beginPath(); c.arc(ex, ey, 1.5 * s, 0, 6.283); c.fill();
     c.restore();
   },
 
